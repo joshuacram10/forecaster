@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Forecaster">
+<title>My forecaster</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1215);--ink:light-dark(#2b151b,#f8ebe6);--soft:light-dark(#705a5f,#c5adab);--line:light-dark(#e6dad7,#48343a);--hero:#dc5638;--deep:#43202e;--on:#fff;--acc:light-dark(#b53a1e,#ff9a7c);--tint:light-dark(#fbeae4,#302024)}
+body.sea{--bg:light-dark(#fff,#071b1d);--ink:light-dark(#08292c,#e6f5f2);--soft:light-dark(#4b6668,#a3c1c0);--line:light-dark(#d5e3e1,#24474a);--hero:#006a6c;--deep:#003a42;--acc:light-dark(#00696b,#ffd23f);--tint:light-dark(#e3f2ef,#0f2e31)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Epilogue,Verdana,sans-serif;overflow-x:clip}
+.w{max-width:860px;margin:auto;padding:0 18px}
+.hero{background:var(--hero);color:var(--on);padding-top:calc(12px + env(safe-area-inset-top))}
+.tabs{display:flex;gap:8px;margin-bottom:22px}
+button,input{font:inherit;min-height:44px;border-radius:8px}
+button{cursor:pointer;border:0;padding:8px 16px;font-weight:600;background:var(--acc);color:var(--bg)}
+.tabs button{background:transparent;color:#fff;border:2px solid #fff8}.tabs button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff}
+.tabs #re{margin-left:auto}
+:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+h1{font-size:clamp(32px,8vw,50px);line-height:1.08;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.hero p{margin:0 0 8px;max-width:60ch}
+#pic{display:block;width:100%;height:250px}
+#pic text{font:600 14px Epilogue,Verdana,sans-serif;fill:#fff}
+section{padding:30px 0 6px}h2{font-size:25px;line-height:1.15;margin:0 0 8px}h3{font-size:18px;margin:0 0 4px}
+.soft{color:var(--soft);font-size:15px}
+.chg{border-top:1px solid var(--line);padding:16px 0}
+.fromto{font-size:22px;font-weight:800;color:var(--acc);margin:0 0 6px}
+ul{margin:6px 0;padding-left:20px}li{margin:5px 0}
+details{border-top:1px solid var(--line)}summary{cursor:pointer;padding:13px 0;list-style:none;min-height:44px}summary::-webkit-details-marker{display:none}
+.day{display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:10px;align-items:center}
+.day b{font-size:19px}.bar{height:12px;background:var(--tint);border-radius:6px;position:relative}.bar i{position:absolute;inset-block:0;background:var(--hero);border-radius:6px}
+.in{padding:0 0 16px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;padding:7px 4px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+.warn{background:#ffd23f;color:#2b2000;padding:12px 0;font-weight:600}.warn a{color:inherit}.warn button{background:#2b2000;color:#fff;margin:6px 0}
+.form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}label{font-weight:600;font-size:15px;display:block;flex:1 1 130px}
+input{width:100%;font-size:16px;border:1px solid var(--soft);background:var(--bg);color:var(--ink);padding:8px 10px}input[type=range]{padding:0;accent-color:var(--acc);border:0}
+.lab{background:var(--tint);padding:18px;border-radius:12px;margin:12px 0}.lab output{font-size:34px;font-weight:800;display:block;line-height:1.2}
+a{color:var(--acc)}.rm{background:none;color:var(--acc);padding:4px 8px}
+footer{padding:26px 0 50px}
+</style></head><body>
+<div id="warn"></div>
+<header class="hero"><div class="w"><nav class="tabs"><button id="t0">Lehi</button><button id="t1">Hanalei</button><button id="re" aria-label="Refresh forecast">Refresh</button></nav>
+<h1 id="head">Reading the models…</h1><p id="sub">Pulling the newest runs and yesterday's runs to compare.</p></div><svg id="pic" role="img" aria-label="Forecast picture"></svg></header>
+<main class="w" id="main"></main>
+<footer class="w soft">Forecast data: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Observations and alerts: <a href="https://www.weather.gov/">National Weather Service</a>. This is a personal forecast. For storms, flooding or dangerous surf, go with the official warnings.</footer>
+<script>
+{
+/* ---------- places: edit or add here ---------- */
+const P=[
+ {id:'lehi',name:'Lehi',lat:40.3916,lon:-111.8508,stn:'KPVU',sname:'Provo Airport',slat:40.2192,slon:-111.7234,nws:'https://forecast.weather.gov/MapClick.php?lat=40.3916&lon=-111.8508'},
+ {id:'hanalei',name:'Hanalei',lat:22.2040,lon:-159.5010,stn:'PHLI',sname:'Lihue Airport',slat:21.976,slon:-159.339,nws:'https://www.weather.gov/hfo/SRF',
+  sea:{lat:22.285,lon:-159.574,buoy:'51208',from:280,to:40,best0:315,best1:355,offshore:168,kr:.88}}];
+const MODELS=[['ecmwf_ifs025','European'],['gfs_seamless','American'],['icon_seamless','German'],['gem_seamless','Canadian']];
+const WMODELS=[['ncep_gfswave016','American'],['meteofrance_wave','French'],['ecmwf_wam','European']];
+const VARS=['temperature_2m','precipitation','snowfall','pressure_msl','cloud_cover','dew_point_2m','wind_speed_10m','wind_direction_10m'];
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ok=v=>v!=null&&isFinite(v),mean=a=>{a=a.filter(ok);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null},r0=Math.round,r1=v=>Math.round(v*10)/10;
+const sgn=(v,f=r0)=>(f(v)>0?'+':f(v)<0?'−':'')+Math.abs(f(v));
+const COMP=['north','northeast','east','southeast','south','southwest','west','northwest'],comp=d=>COMP[r0(((d%360)+360)%360/45)%8];
+const adiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
+const vdir=(sp,di)=>{let x=0,y=0;di.forEach((d,i)=>{if(ok(d)&&ok(sp[i])){x+=sp[i]*Math.sin(d*Math.PI/180);y+=sp[i]*Math.cos(d*Math.PI/180)}});return(Math.atan2(x,y)*180/Math.PI+360)%360};
+const wall=s=>new Date(s.length>10?s+'Z':s+'T12:00Z'),hr=h=>{h=((h%24)+24)%24;return(h%12||12)+(h<12?' am':' pm')};
+const dn=(s,l='short')=>wall(s).toLocaleDateString('en-US',{weekday:l,timeZone:'UTC'}),hn=s=>dn(s.slice(0,10))+' '+hr(+s.slice(11,13));
+const addD=(s,n)=>new Date(wall(s).getTime()+n*864e5).toISOString().slice(0,10);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('fc.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('fc.'+k,JSON.stringify(v));return true}catch{return false}}};
+let demo=false,cur=0,token=0;
+
+/* ---------- getting data ---------- */
+async function J(u){if(demo)return sample(u);const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+ try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const soft=p=>p.catch(()=>null);
+/* buoy.json is refreshed hourly by a GitHub Action; on github.io read it from the repository so it is always the newest copy */
+function buoyUrl(){const h=location.hostname,r=location.pathname.split('/')[1];return(h.endsWith('.github.io')&&r?`https://raw.githubusercontent.com/${h.split('.')[0]}/${r}/main/buoy.json`:'buoy.json')+'?v='+Math.floor(Date.now()/3e5)}
+async function autoBuoy(ms,off){if(demo)return null;const o=(await soft(J(buoyUrl())))?.obs?.filter(x=>ok(x.h)&&x.h>0);if(!o?.length)return null;
+ const b=o.at(-1),ts=Date.parse(b.t);if(!(Date.now()-ts<4*36e5))return null;
+ const t=new Date(Math.round((ts+off*1000)/36e5)*36e5).toISOString().slice(0,13)+':00',m=mean(ms.map(x=>x.h.wave_height[x.h.time.indexOf(t)]));
+ const q=o.reduce((a,x)=>Math.abs(Date.parse(x.t)-ts+6*36e5)<Math.abs(Date.parse(a.t)-ts+6*36e5)?x:a);
+ return{auto:true,ts,h:b.h,T:b.T,d:b.d,was:Math.abs(Date.parse(q.t)-ts+6*36e5)<36e5?q.h:null,m,ratio:m>0?Math.min(1.8,Math.max(.5,(b.h/m)**.8)):1}}
+const U='&timezone=auto&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
+const prevUrl=(la,lo,m,v)=>`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=${v.flatMap(x=>[x,x+'_previous_day1'])}&models=${m}&past_days=7&forecast_days=7${U}`;
+const pull=async(la,lo,vars)=>(await Promise.all(MODELS.map(async([m,n])=>{const d=await soft(J(prevUrl(la,lo,m,vars)));return d?.hourly?.time?{id:m,name:n,h:d.hourly,off:d.utc_offset_seconds}:null}))).filter(Boolean);
+async function observed(p,off,today){const out={},key='obs.'+p.stn,keep=demo?{}:store.get(key,{});
+ await Promise.all([1,2,3,4,5,6].map(async n=>{const d=addD(today,-n);if(keep[d]){out[d]=keep[d];return}const s=new Date(Date.parse(d+'T00:00Z')-off*1000),e=new Date(s.getTime()+864e5);
+  const z=x=>x.toISOString().slice(0,19)+'Z',j=await soft(J(`https://api.weather.gov/stations/${p.stn}/observations?start=${z(s)}&end=${z(e)}&limit=500`));
+  const t=(j?.features||[]).map(f=>f.properties).filter(q=>ok(q.temperature?.value));
+  if(new Set(t.map(q=>q.timestamp.slice(0,13))).size<18)return;const v=t.map(q=>q.temperature.value*1.8+32);out[d]={hi:Math.max(...v),lo:Math.min(...v)}}));if(!demo)store.set(key,Object.fromEntries(Object.entries(out).filter(([d])=>d<addD(today,-1))));return out}
+
+/* ---------- weather: turn hours into a day ---------- */
+function feat(m,d,sf=''){const h=m.h,ix=[];h.time.forEach((t,i)=>t.startsWith(d)&&ix.push(i));const g=v=>ix.map(i=>h[v+sf]?.[i]),hours=ix.map(i=>+h.time[i].slice(11,13));
+ const T=g('temperature_2m').filter(ok);if(T.length<20)return null;
+ const sum=v=>g(v).filter(ok).reduce((a,b)=>a+b,0),mid=(v,a,b)=>mean(g(v).filter((_,i)=>hours[i]>=a&&hours[i]<=b));
+ const sp=g('wind_speed_10m'),di=g('wind_direction_10m'),pr=h['pressure_msl'+sf]||[];
+ let lowAt=null,lowP=null;const P0=ix.filter(i=>ok(pr[i]));if(P0.length){const i=P0.reduce((a,b)=>pr[b]<pr[a]?b:a);lowP=pr[i];const near=pr.slice(Math.max(0,i-18),i+19).filter(ok);
+  const L=Math.max(...pr.slice(Math.max(0,i-18),i+1).filter(ok)),R=Math.max(...pr.slice(i,i+19).filter(ok));if(near.length>24&&L-lowP>3&&R-lowP>3)lowAt=i}
+ const amt=sum('precipitation'),tt=g('temperature_2m'),snow=g('snowfall').some(ok)?sum('snowfall'):g('precipitation').reduce((a,v,i)=>a+(ok(v)&&tt[i]<=33?v*7:0),0);
+ return{hi:Math.max(...T),lo:Math.min(...T),amt,snow,p:amt<.005?.04:Math.min(.95,.3+.65*(1-Math.exp(-amt/.15))),cloud:mid('cloud_cover',10,17),ncloud:mid('cloud_cover',0,6),dew:mean(g('dew_point_2m')),wind:Math.max(0,...sp.filter(ok)),dir:vdir(sp.slice(10,18),di.slice(10,18)),lowAt,lowP}}
+function skill(ms,obs){const s={},days=Object.keys(obs).sort();
+ for(const m of ms){const e=days.map(d=>{const f=feat(m,d,'_previous_day1');return f&&{d,hi:f.hi,lo:f.lo,eh:obs[d].hi-f.hi,el:obs[d].lo-f.lo}}).filter(Boolean),n=e.length;
+  const k=n/(n+3),bh=n?k*mean(e.map(x=>x.eh)):0,bl=n?k*mean(e.map(x=>x.el)):0;
+  const err=n?mean(e.flatMap(x=>[Math.abs(x.eh-bh),Math.abs(x.el-bl)])):null;s[m.id]={e,n,bh,bl,raw:n?mean(e.flatMap(x=>[Math.abs(x.eh),Math.abs(x.el)])):null,w:n>2?1/(err+1)**2:null}}
+ const ws=Object.values(s).map(x=>x.w).filter(ok),dw=ws.length?mean(ws):1;for(const k in s)s[k].w??=dw;
+ /* each past day is re-forecast using only the OTHER days' corrections, so the score isn't graded on its own answers */
+ const replay=days.map(d=>{const H=[],L=[];for(const k in s){const me=s[k].e.find(x=>x.d==d),o=s[k].e.filter(x=>x.d!=d),q=o.length/(o.length+3);if(me){H.push(me.hi+(o.length?q*mean(o.map(x=>x.eh)):0));L.push(me.lo+(o.length?q*mean(o.map(x=>x.el)):0))}}
+  return H.length?{d,hi:mean(H),lo:mean(L),ohi:obs[d].hi,olo:obs[d].lo}:null}).filter(Boolean);return{s,replay}}
+function blend(ms,sk,d,sf){const f=ms.map(m=>({m,f:feat(m,d,sf),k:sk[m.id]||{w:1,bh:0,bl:0}})).filter(x=>x.f);if(!f.length)return null;
+ const W=f.reduce((a,x)=>a+x.k.w,0),B=(g)=>{const q=f.filter(x=>ok(g(x)));const w=q.reduce((a,x)=>a+x.k.w,0);return w?q.reduce((a,x)=>a+x.k.w*g(x),0)/w:null};
+ const o={hi:B(x=>x.f.hi+x.k.bh),lo:B(x=>x.f.lo+x.k.bl)};for(const v of['amt','snow','p','cloud','ncloud','dew','wind','lowP'])o[v]=B(x=>x.f[v]);
+ o.dir=vdir(f.map(x=>x.k.w*x.f.wind),f.map(x=>x.f.dir));const tr=f.filter(x=>x.f.lowAt!=null);o.lowAt=tr.length>=f.length/2?mean(tr.map(x=>x.f.lowAt)):null;
+ o.by=Object.fromEntries(f.map(x=>[x.m.id,{n:x.m.name,hi:x.f.hi+x.k.bh,lo:x.f.lo+x.k.bl,amt:x.f.amt,snow:x.f.snow}]));
+ const hs=f.map(x=>x.f.hi+x.k.bh);o.spread=Math.max(...hs)-Math.min(...hs);o.wet=f.filter(x=>x.f.amt>=.01).length;o.n=f.length;return o}
+const pct=p=>r0(p*20)*5;
+function why(n,o,time,pl){const R=[],dh=n.hi-o.hi,dl=n.lo-o.lo,dp=n.p-o.p;
+ if(n.lowAt!=null&&o.lowAt!=null&&Math.abs(n.lowAt-o.lowAt)>=3){const x=n.lowAt-o.lowAt;R.push(`<b>Storm timing:</b> lowest pressure, which marks the storm passing, now comes about ${r0(Math.abs(x))} hours ${x>0?'later':'earlier'} (${hn(time[r0(n.lowAt)])}, was ${hn(time[r0(o.lowAt)])}).`)}
+ if(ok(n.lowP)&&ok(o.lowP)&&Math.abs(n.lowP-o.lowP)>=2){const x=n.lowP-o.lowP;R.push(`<b>Pressure:</b> the day's low point is ${r1(Math.abs(x))} hPa ${x<0?'lower. Air rises more easily into lower pressure, which favors cloud and precipitation':'higher. Higher pressure means sinking air, which dries out cloud'}.`)}
+ const c=n.cloud-o.cloud;if(Math.abs(c)>=12)R.push(`<b>Daytime cloud:</b> ${r0(o.cloud)}% → ${r0(n.cloud)}%. ${c>0?'More cloud blocks sunshine':'Less cloud lets in more sunshine'}${Math.abs(dh)>=1.5?(c>0==dh<0?`, which fits the ${dh<0?'cooler':'warmer'} high`:`, but the high still went ${dh>0?'up':'down'}, so the incoming air mass matters more here`):''}.`);
+ const q=n.ncloud-o.ncloud;if(Math.abs(q)>=15&&Math.abs(dl)>=1.5&&q>0==dl>0)R.push(`<b>Overnight cloud:</b> ${r0(o.ncloud)}% → ${r0(n.ncloud)}%. ${q>0?'Cloud acts like a blanket, so less heat escapes':'Clear skies let heat escape to space'}.`);
+ if(Math.max(n.wind,o.wind)>=7&&adiff(n.dir,o.dir)>=40)R.push(`<b>Wind shift:</b> afternoon wind now from the ${comp(n.dir)} instead of the ${comp(o.dir)}${pl.id=='lehi'?(adiff(n.dir,340)<60?'. North wind here usually brings colder air':adiff(n.dir,190)<60?'. South wind here usually pulls in warmer air ahead of a storm':''):(adiff(n.dir,60)<55?'. Trade winds push moist air up the mountains, so expect passing showers':'')}.`);
+ const w=n.dew-o.dew;if(Math.abs(w)>=4)R.push(`<b>Moisture:</b> dew point ${w>0?'up':'down'} ${r0(Math.abs(w))}°, so there is ${w>0?'more':'less'} water vapor available for cloud and precipitation.`);
+ if(n.wet!=o.wet&&Math.abs(dp)>=.08)R.push(`<b>Votes:</b> ${n.wet} of ${n.n} models now have precipitation. Yesterday it was ${o.wet} of ${o.n}.`);
+ const mv=Object.keys(n.by).filter(k=>o.by[k]).map(k=>({n:n.by[k].n,a:o.by[k].hi,b:n.by[k].hi})).sort((a,b)=>Math.abs(b.b-b.a)-Math.abs(a.b-a.a));
+ if(mv.length>1&&Math.abs(mv[0].b-mv[0].a)>=3){const z=mv.at(-1);R.push(`<b>Who moved:</b> the ${mv[0].n} model shifted its high most, ${r0(mv[0].a)}° → ${r0(mv[0].b)}°. The ${z.n} moved least, ${r0(z.a)}° → ${r0(z.b)}°.`)}
+ if(!R.length)R.push('No single ingredient moved much. The models nudged their numbers, which is normal from run to run.');return R}
+const big=(n,o)=>Math.abs(n.hi-o.hi)/4+Math.abs(n.lo-o.lo)/6+Math.abs(n.p-o.p)/.25+Math.abs(n.snow-o.snow)/1.5;
+function fromto(n,o){const a=[];if(Math.abs(r0(n.hi)-r0(o.hi))>=1)a.push(`High ${r0(o.hi)}° → ${r0(n.hi)}°`);if(Math.abs(n.lo-o.lo)>=2)a.push(`Low ${r0(o.lo)}° → ${r0(n.lo)}°`);if(pct(n.p)!=pct(o.p)&&Math.abs(n.p-o.p)>=.08)a.push(`${n.snow>.3||o.snow>.3?'Snow':'Rain'} chance ${pct(o.p)}% → ${pct(n.p)}%`);if(Math.abs(n.snow-o.snow)>=.5)a.push(`Snow ${r1(o.snow)} → ${r1(n.snow)} in`);return a.join('. ')||'Almost no change'}
+const sky=f=>f.snow>=.3&&f.p>=.35?'snow':f.p>=.35?(f.amt<.15?'showers':'rain'):f.cloud>70?'cloudy':f.cloud>35?'partly cloudy':'sunny';
+const conf=f=>{const s=f.spread+(f.wet>0&&f.wet<f.n?3:0);return s<5?'High':s<9?'Medium':'Low'};
+
+/* ---------- waves ---------- */
+const G=9.81,FT=.3048;
+/* Komar & Gaughan (1972): breaker height from deep-water height and period */
+const breakH=(ft,T)=>.39*G**.2*(T*(ft*FT)**2)**.4/FT;
+function dirK(s,d){if(adiff(d,(s.best0+s.best1)/2)<=adiff(s.best0,s.best1)/2)return 1;const span=(s.to-s.from+360)%360,at=(d-s.from+360)%360;
+ if(at>span){const o=Math.min(at-span,360-at);return Math.max(.08,.35-o/100)}const e0=(s.best0-s.from+360)%360,e1=(s.best1-s.from+360)%360;return at<e0?.45+.55*at/e0:.45+.55*(span-at)/(span-e1)}
+const part=(s,c)=>c.h>.1&&c.t>1?breakH(c.h*s.kr*dirK(s,c.d),c.t):0;
+const faceOf=(s,cs)=>Math.sqrt(cs.reduce((a,c)=>a+part(s,c)**2,0));
+function comps(h,i,k=1){const g=k=>h[k]?.[i],o=[];for(const p of['swell_wave','secondary_swell_wave','tertiary_swell_wave','wind_wave']){const H=g(p+'_height'),T=g(p+'_peak_period')||g(p+'_period')*k,D=g(p+'_direction');if(ok(H)&&ok(T)&&ok(D)&&H>0)o.push({h:H,t:T,d:D})}
+ if(!o.some(c=>c.h>.3)&&ok(g('wave_height'))&&ok(g('wave_period'))&&ok(g('wave_direction')))return[{h:g('wave_height'),t:g('wave_period')*k,d:g('wave_direction'),all:true}];return o}
+async function waves(p,wx){const s=p.sea,V=['wave_height','wave_period','wave_direction',...['swell_wave','wind_wave'].flatMap(x=>[x+'_height',x+'_period',x+'_peak_period',x+'_direction']),...['secondary_swell_wave','tertiary_swell_wave'].flatMap(x=>[x+'_height',x+'_period',x+'_direction'])];
+ const base=`https://marine-api.open-meteo.com/v1/marine?latitude=${s.lat}&longitude=${s.lon}&timezone=auto&length_unit=imperial&forecast_days=7&cell_selection=sea`;
+ const [tide,...r]=await Promise.all([soft(J(base+'&hourly=sea_level_height_msl')),...WMODELS.map(async([m,n])=>{const d=await soft(J(base+`&models=${m}&hourly=${V}`));return d?.hourly?.wave_height?.some(ok)?{id:m,name:n,h:d.hourly}:null})]);
+ const ms=r.filter(Boolean);if(!ms.length)return null;const nowI=nowStr(wx[0].off);
+ const log=demo?[]:store.get('log.'+p.id,[]),lr=log.map(x=>Math.log(x.saw/x.raw)).filter(ok),tune=lr.length?Math.min(2,Math.max(.5,Math.exp(mean(lr)*lr.length/(lr.length+3)))):1;
+ const by=demo?null:(await autoBuoy(ms,wx[0].off))||store.get('buoy.'+p.id,null),age=by?(Date.now()-by.ts)/36e5:99,bk=age<12?by.ratio:1;
+ const W={};wx.forEach(m=>m.h.time.forEach((t,i)=>{const a=m.h.wind_speed_10m?.[i],b=m.h.wind_direction_10m?.[i];if(ok(a)&&ok(b))(W[t]??=[]).push([a,b])}));
+ const ti={};tide?.hourly?.time.forEach((t,i)=>ti[t]=tide.hourly.sea_level_height_msl?.[i]);
+ const hours=ms[0].h.time.map((t,i)=>{const c=ms.map(m=>{const j=m.h.time[i]==t?i:m.h.time.indexOf(t),cs=j<0?[]:comps(m.h,j,m.id.startsWith('ncep')?1:1.2);return cs.length?{n:m.name,cs,f:faceOf(s,cs),tot:m.h.wave_height[j]}:null}).filter(Boolean);if(!c.length)return null;
+  const raw=mean(c.map(x=>x.f)),sw=c.filter(x=>!x.cs[0].all),top=(sw.length?sw:c).map(x=>[...x.cs].sort((a,b)=>part(s,b)-part(s,a))[0]),lead=(wall(t)-wall(nowI))/36e5,adj=tune*(1+(bk-1)*Math.exp(-Math.max(0,lead)/18));
+  const w=W[t]||[],ws=mean(w.map(x=>x[0])),wd=w.length?vdir(w.map(x=>x[0]),w.map(x=>x[1])):null;
+  return{t,raw,adj,face:raw*adj,by:c.map(x=>({n:x.n,f:x.f*adj})),tot:mean(c.map(x=>x.tot)),h:mean(top.map(x=>x.h)),T:mean(top.map(x=>x.t)),d:vdir(top.map(()=>1),top.map(x=>x.d)),ws,wd,tide:ti[t]}}).filter(Boolean);
+ hours.forEach(h=>h.q=wq(s,h));return{s,ms,hours,tune,log,by:age<12?by:null,nowI}}
+function wq(s,h){if(!ok(h.ws))return{k:.6,t:'wind unknown'};if(h.ws<6)return{k:1,t:'light wind, smooth'};const a=adiff(h.wd,s.offshore);if(a<=50)return h.ws<18?{k:1,t:'offshore, clean'}:{k:.75,t:'strong offshore'};if(a<=105)return h.ws<12?{k:.75,t:'light cross wind, fair'}:{k:.5,t:'cross wind, bumpy'};return h.ws<11?{k:.55,t:'light onshore, some bump'}:{k:.25,t:'onshore, choppy'}}
+function wday(w,d){const a=w.hours.filter(h=>h.t.startsWith(d)&&+h.t.slice(11,13)>=7&&+h.t.slice(11,13)<=18);if(a.length<6)return null;const pk=a.reduce((x,y)=>y.face>x.face?y:x);const left=a.filter(h=>h.t>=w.nowI),past=left.length<3,z=past?a:left;let best=null;for(let i=0;i+2<z.length;i++){const k=mean(z.slice(i,i+3).map(h=>h.q.k*Math.min(h.face,10)));if(!best||k>best.k)best={k,i}}const b=z.slice(best.i,best.i+3);
+ return{d,past,face:mean(a.map(h=>h.face)),pk,h:pk.h,T:pk.T,dir:pk.d,adj:pk.adj,raw:pk.raw,ws:mean(a.map(h=>h.ws)),wd:vdir(a.map(h=>h.ws||0),a.map(h=>h.wd||0)),b0:+b[0].t.slice(11,13),b1:+b[2].t.slice(11,13)+1,bq:b[1].q.t,bf:mean(b.map(h=>h.face)),bk:mean(b.map(h=>h.q.k))}}
+const rng=f=>f<1?'under 1 ft':`${Math.max(1,r0(f*.85))}–${Math.max(2,r0(f*1.15))} ft`;
+function wwhy(s,n,o){const R=[],F=(h,T,d)=>part(s,{h,t:T,d})*n.adj,a=F(o.h,o.T,o.dir),b=F(n.h,o.T,o.dir),c=F(n.h,n.T,o.dir),e=F(n.h,n.T,n.dir);
+ if(Math.abs(n.h-o.h)>=.3)R.push(`<b>Swell height</b> ${r1(o.h)} → ${r1(n.h)} ft: worth about ${sgn(b-a,r1)} ft of face.`);
+ if(Math.abs(n.T-o.T)>=.7)R.push(`<b>Period</b> ${r0(o.T)} → ${r0(n.T)} s: about ${sgn(c-b,r1)} ft. ${n.T>o.T?'Longer-period swell carries more energy and stands up taller on the reef':'Shorter-period swell carries less energy, so it grows less on the reef'}.`);
+ if(adiff(n.dir,o.dir)>=8)R.push(`<b>Direction</b> ${r0(o.dir)}° → ${r0(n.dir)}°: about ${sgn(e-c,r1)} ft. ${dirK(s,n.dir)>dirK(s,o.dir)?'A better angle into the bay':dirK(s,n.dir)<dirK(s,o.dir)?'More of the swell misses the bay':'Still inside the best window, so little effect'}.`);
+ const ph=(wall(n.pkt)-wall(o.pkt))/36e5;if(Math.abs(ph)>=4)R.push(`<b>Timing:</b> the day's biggest surf moved about ${r0(Math.abs(ph))} hours ${ph>0?'later':'earlier'}, to ${hr(+n.pkt.slice(11,13))}.`);
+ if(ok(n.ws)&&ok(o.ws)&&(Math.abs(n.ws-o.ws)>=4||(Math.max(n.ws,o.ws)>=7&&adiff(n.wd,o.wd)>=35)))R.push(`<b>Wind</b> ${r0(o.ws)} mph ${comp(o.wd)} → ${r0(n.ws)} mph ${comp(n.wd)}. This changes how clean it is, not how big.`);
+ if(Math.abs(n.adj-o.adj)>.05)R.push('<b>Real-world check:</b> the buoy or your wave log changed my correction since then.');
+ if(!R.length)R.push('Small nudges in the swell mix. Nothing that changes the plan.');return R}
+
+/* ---------- page ---------- */
+const nowStr=off=>new Date(Date.now()+off*1000).toISOString().slice(0,13)+':00';
+async function load(){const my=++token,p=P[cur];[0,1].forEach(i=>$('t'+i).setAttribute('aria-pressed',i==cur));document.body.className=p.sea?'sea':'';
+ $('head').textContent='Reading the models…';$('sub').textContent="Pulling the newest runs and yesterday's runs to compare.";$('pic').innerHTML='';$('main').innerHTML='';$('warn').innerHTML=demo?'<div class="warn"><div class="w">SAMPLE DATA. These numbers are made up to show how the app works. This is not a forecast. <button id="live">Try live data</button></div></div>':'';
+ if(demo)$('live').onclick=()=>{demo=false;load()};
+ try{let ms=await pull(p.lat,p.lon,VARS);if(!ms.length)throw Error('none');if(my!=token)return;
+  const off=ms[0].off,today=nowStr(off).slice(0,10);
+  const [sm,obs,up,al,wv]=await Promise.all([pull(p.slat,p.slon,['temperature_2m']),observed(p,off,today),
+   soft(J(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&hourly=temperature_2m,geopotential_height_500hPa,temperature_700hPa,temperature_800hPa,wind_speed_500hPa,relative_humidity_700hPa&models=gfs_seamless&past_days=1&forecast_days=4${U}`)),
+   soft(J(`https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}`)),p.sea?waves(p,ms).catch(()=>null):null]);
+  if(my!=token)return;const {s,replay}=skill(sm,obs),days=[0,1,2,3,4,5,6].map(i=>addD(today,i)).map(d=>({d,n:blend(ms,s,d,''),o:blend(ms,s,d,'_previous_day1')})).filter(x=>x.n);
+  if(!days.length)throw Error('none');show({p,ms,days,s,replay,up,al,wv,today,off})
+ }catch(e){if(my!=token)return;console.error(e);$('head').textContent='No live data right now';$('sub').textContent='I could not reach the weather service, so I will not guess.';$('main').innerHTML=`<section><p>If you opened this file inside a chat or file preview, live data is usually blocked there. It needs to run from a real web address, such as GitHub Pages. If it is already online, check your signal and press Refresh.</p><button id="smp">See it with sample data</button></section>`;$('smp').onclick=()=>{demo=true;load()}}}
+function show(c){const{p,days,wv,al}=c,t=days[0],label=(d,i)=>i==0?'Today':i==1?'Tomorrow':dn(d,'long');
+ const A=(al?.features||[]).map(f=>f.properties.event);if(A.length)$('warn').innerHTML+=`<div class="warn"><div class="w">Official alert: ${esc([...new Set(A)].join(', '))}. <a href="https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}">Read it at weather.gov</a></div></div>`;
+ let H='';
+ if(p.sea){const wd=wv?days.map(x=>wday(wv,x.d)).filter(Boolean):[];
+  if(!wd.length){$('head').textContent='Wave data is down';$('sub').textContent='The wave models did not answer. The weather below is still live.';$('pic').innerHTML=''}
+  else H+=waveHTML(c,wd,label)}
+ else{const nx=days.slice(1).find(x=>x.n.p>=.4);$('head').textContent=`${r0(t.n.hi)}° today, ${sky(t.n)}. ${t.n.p>=.4?'':nx?`${sky(nx.n)=='snow'?'Snow':'Rain'} chance ${label(nx.d,days.indexOf(nx))}.`:'Dry week ahead.'}`;
+  $('sub').textContent=`Low ${r0(t.n.lo)}°. Confidence in today: ${conf(t.n).toLowerCase()}. The ridge is this week's temperature. The dashed line is what the models said 24 hours ago.`;ridge(c)}
+ const ch=days.filter(x=>x.o&&big(x.n,x.o)>=.7);
+ H+=`<section><h2>${p.sea?'What changed in the weather':'What changed, and why'}</h2><p class="soft">Newest model runs against what the same models said 24 hours earlier. These are the ingredients that moved together, which is how a forecaster reasons, but not proof of cause.</p>${ch.length?ch.map(x=>`<div class="chg"><h3>${label(x.d,days.indexOf(x))}</h3><p class="fromto">${fromto(x.n,x.o)}</p><ul>${why(x.n,x.o,c.ms[0].h.time,p).map(z=>`<li>${z}</li>`).join('')}</ul></div>`).join(''):'<div class="chg"><p class="fromto">Forecast held steady</p><p>No day moved enough to matter. When new data keeps giving the same answer, trust it more.</p></div>'}</section>`;
+ const lo=Math.min(...days.map(x=>x.n.lo)),hi=Math.max(...days.map(x=>x.n.hi)),sp=Math.max(1,hi-lo);
+ H+=`<section><h2>Seven-day weather</h2><p class="soft">${c.ms.length} of ${MODELS.length} models answered. Tap a day for each one's vote.</p>${days.map((x,i)=>`<details><summary><div class="day"><span><b>${i?dn(x.d):'Today'}</b><br><span class="soft">${sky(x.n)}</span></span><span class="bar"><i style="left:${(x.n.lo-lo)/sp*100}%;right:${(hi-x.n.hi)/sp*100}%"></i></span><span style="text-align:right"><b>${r0(x.n.lo)}° / ${r0(x.n.hi)}°</b><br><span class="soft">${pct(x.n.p)}% wet</span></span></div></summary><div class="in"><p>Confidence: <b>${conf(x.n).toLowerCase()}</b>. Highs differ by ${r0(x.n.spread)}° between models, and ${x.n.wet} of ${x.n.n} have precipitation. Peak wind about ${r0(x.n.wind)} mph, afternoon wind from the ${comp(x.n.dir)}.</p><table><tr><th>Model</th><th>High</th><th>Low</th><th>Water</th><th>Snow</th></tr>${Object.values(x.n.by).map(b=>`<tr><td>${b.n}</td><td>${r0(b.hi)}°</td><td>${r0(b.lo)}°</td><td>${b.amt.toFixed(2)}"</td><td>${r1(b.snow)}"</td></tr>`).join('')}</table></div></details>`).join('')}</section>`;
+ H+=readHTML(c)+scoreHTML(c);
+ $('main').innerHTML=H;if(p.sea&&wv)bindSea(c)}
+function readHTML({up,p,days}){const h=up?.hourly;if(!h?.time)return'';const now=nowStr(up.utc_offset_seconds),i=Math.max(0,h.time.indexOf(now)),L=[],z=h.geopotential_height_500hPa,g=(v,j)=>h[v]?.[j];if(z&&mean(z)>9000)z.forEach((v,j)=>{if(ok(v))z[j]=v*.3048});
+ if(ok(z?.[i])&&ok(z[i+36])){const d=z[i+36]-z[i];L.push(['The steering level, 18,000 ft up',`${r0(z[i])} m now, ${sgn(d)} m over the next 36 hours`,d>40?'Rising heights mean a ridge is building. Air sinks under a ridge, so lean dry and milder aloft.':d<-40?'Falling heights mean a trough is moving in. Air rises ahead of a trough, so look for cloud, wind and a cooldown.':'Nearly flat. The large pattern is not changing much, so local effects run the day.'])}
+ if(p.id=='lehi'){const a=g('temperature_700hPa',i),b=g('temperature_700hPa',i+24);if(ok(a)&&ok(b))L.push(['The air mass, 10,000 ft up',`${r0(a)}° now, ${r0(b)}° in 24 hours`,(b-a<-6?'A colder air mass is arriving. That is the signature of a cold front. ':b-a>6?'Warmer air is moving in aloft. ':'The same air mass is staying put. ')+(b<=19?'At this level, near 19° or colder is the old Utah rule of thumb for snow reaching the valley floor.':'That is warmer than the 19° rule of thumb for valley snow.')]);
+  const m=h.time.findIndex((t,j)=>j>i&&t.endsWith('T07:00'));const u=g('temperature_800hPa',m),q=g('temperature_2m',m);if(m>0&&ok(u)&&ok(q)){const v=u-q;L.push(['Inversion check, next 7 am',`${r0(q)}° in the valley, ${r0(u)}° about 2,000 ft above it`,v>2?`The air above is ${r0(v)}° warmer, so the valley has a lid on it. Cold air and pollution get trapped, and models often forecast highs too warm.`:'It is colder above than below, so there is no strong lid. Air can mix and haze can clear out.'])}}
+ else{const m=mean((h.relative_humidity_700hPa||[]).slice(i,i+24));if(ok(m))L.push(['Moisture at 10,000 ft',`${r0(m)}% humidity over the next day`,m<35?'Dry air above caps the clouds, the usual trade-wind setup: brief showers and sunny breaks.':m<65?'Some depth to the moisture. Showers can last longer than the usual passing ones.':'Deep moisture. Showers can grow tall and turn heavy, so watch the streams.']);const t=days[0].n;L.push(['Trade winds',`${r0(t.wind)} mph peak, from the ${comp(t.dir)}`,adiff(t.dir,60)<50?'Trades are running. Hanalei faces them, so mountains wring out showers, often overnight and early.':'Trades are off. Expect land and sea breezes, or a front nearby shifting the wind.'])}
+ return L.length?`<section><h2>How I read today's setup</h2><p class="soft">Forecasters start high in the atmosphere and work down.</p>${L.map(x=>`<div class="chg"><h3>${x[0]}</h3><p class="fromto">${x[1]}</p><p style="margin:0">${x[2]}</p></div>`).join('')}</section>`:''}
+function scoreHTML({replay,s,p,ms}){const nm=Object.fromEntries(ms.map(m=>[m.id,m.name]));let H=`<section><h2>Temperature scorecard</h2>`;
+ if(replay.length<3)H+=`<p>Not enough readings from ${p.sname} came through to grade me, so every model counts equally today and nothing is bias-corrected.</p>`;
+ else{const e=mean(replay.flatMap(x=>[Math.abs(x.hi-x.ohi),Math.abs(x.lo-x.olo)]));H+=`<p class="fromto">Off by ${r1(e)}° on average, one day ahead</p><p class="soft">Graded at ${p.sname}, the nearest station with steady official readings. Each day is re-forecast using only corrections learned from the other days. Rain is not graded yet.</p><table><tr><th>Day</th><th>High: me</th><th>Actual</th><th>Low: me</th><th>Actual</th></tr>${replay.map(x=>`<tr><td>${dn(x.d)}</td><td>${r0(x.hi)}°</td><td>${r0(x.ohi)}°</td><td>${r0(x.lo)}°</td><td>${r0(x.olo)}°</td></tr>`).join('')}</table>`;
+  const k=Object.entries(s).filter(x=>x[1].n),W=k.reduce((a,x)=>a+x[1].w,0);H+=`<h3 style="margin-top:20px">How much I trust each model</h3><table><tr><th>Model</th><th>Weight</th><th>Avg miss</th><th>I adjust high</th></tr>${k.sort((a,b)=>b[1].w-a[1].w).map(([i,x])=>`<tr><td>${nm[i]||MODELS.find(m=>m[0]==i)[1]}</td><td>${r0(x.w/W*100)}%</td><td>${r1(x.raw)}°</td><td>${sgn(x.bh,r1)}°</td></tr>`).join('')}</table>`}
+ return H+`<details style="margin-top:16px"><summary><b>How I make the call</b></summary><div class="in"><p>Four national weather centers each run a physics model of the atmosphere. I compare each one's recent next-day forecasts with real thermometer readings, correct its habitual error, and give the better ones more say.</p><p>The wet chance is my own estimate from how many models bring precipitation and how much. It is not an official probability. Skill drops with distance: days 1 to 3 are solid, and days 6 and 7 are a lean.</p></div></details></section>`}
+function waveHTML(c,wd,label){const{wv,p,days}=c,s=wv.s,t=wd[0],best=wd.filter(x=>!x.past).reduce((a,b)=>b.bk*Math.min(b.bf,10)>a.bk*Math.min(a.bf,10)?b:a),li=d=>{const i=days.findIndex(x=>x.d==d);return label(d,i)};
+ $('head').textContent=`${rng(t.face)} faces today. Best window: ${li(best.d)} ${hr(best.b0)} to ${hr(best.b1)}.`;
+ $('sub').textContent=`Main swell ${r1(t.h)} ft at ${r0(t.T)} seconds from ${r0(t.dir)}°. Biggest sets could reach about ${r0(t.pk.face*1.35)} ft. Hawaiian scale: around ${Math.max(1,r0(t.face/2))} ft.`;wavePic(t.face);
+ const rain=mean(c.ms.map(m=>{const e=m.h.time.indexOf(wv.nowI);return m.h.precipitation.slice(Math.max(0,e-72),e).filter(ok).reduce((a,b)=>a+b,0)}));
+ let H='';if(t.pk.face>=8)H+=`<section><p><b>This is serious surf.</b> Faces over 8 ft at Hanalei come with strong currents and are for experienced surfers only. Check with the lifeguards and the <a href="${p.nws}">official surf forecast</a>.</p></section>`;
+ if(rain>1.5)H+=`<section><p><b>Brown water likely.</b> About ${r1(rain)} inches of rain fell in the last 3 days, by model estimate. River runoff carries bacteria and debris and can raise shark risk. Wait for the water to clear.</p></section>`;
+ const sn=store.get('snap.'+p.id,[]),old=demo?demoSnap(wd):sn.filter(x=>Date.now()-x.ts>3*36e5&&Date.now()-x.ts<72*36e5).sort((a,b)=>Math.abs(Date.now()-a.ts-864e5)-Math.abs(Date.now()-b.ts-864e5))[0];
+ const slim=wd.map(x=>({d:x.d,face:x.face,h:x.h,T:x.T,dir:x.dir,ws:x.ws,wd:x.wd,pkt:x.pk.t,adj:x.adj}));let saved=true;
+ if(!demo&&(!sn.length||Date.now()-sn.at(-1).ts>3*36e5))saved=store.set('snap.'+p.id,[...sn,{ts:Date.now(),days:slim}].slice(-30));
+ H+=`<section><h2>What changed in the surf, and why</h2>`;
+ if(!old)H+=`<p>${saved?'This is my first reading, so there is nothing to compare yet. I saved it on this device. Open me again in 3 hours or more and I will explain what moved.':'This browser is not letting me save readings, so I cannot compare surf forecasts between visits.'}</p>`;
+ else{const q=slim.map(n=>({n,o:old.days.find(x=>x.d==n.d)})).filter(x=>x.o&&(Math.abs(x.n.face-x.o.face)>=Math.max(.7,x.o.face*.12)||Math.abs(x.n.ws-x.o.ws)>=5)),hrs=r0((Date.now()-old.ts)/36e5);
+  H+=`<p class="soft">Compared with the forecast I saved ${hrs} hours ago. Each factor is tested by changing it alone for the main swell at the day's peak.</p>`+(q.length?q.map(({n,o})=>`<div class="chg"><h3>${li(n.d)}</h3><p class="fromto">Faces ${rng(o.face)} → ${rng(n.face)}</p><ul>${wwhy(s,n,o).map(z=>`<li>${z}</li>`).join('')}</ul></div>`).join(''):'<div class="chg"><p class="fromto">Surf forecast held steady</p></div>')}
+ const mx=Math.max(...wd.map(x=>x.pk.face),6);
+ H+=`</section><section><h2>Seven-day surf</h2><p class="soft">Face height, daylight average. Tap a day for the hours.</p>${wd.map(x=>`<details><summary><div class="day"><span><b>${x.d==days[0].d?'Today':dn(x.d)}</b><br><span class="soft">${r0(x.T)} s</span></span><span class="bar"><i style="left:0;width:${x.face/mx*100}%"></i></span><span style="text-align:right"><b>${rng(x.face)}</b><br><span class="soft">best ${hr(x.b0)}</span></span></div></summary><div class="in"><p>Best window ${hr(x.b0)} to ${hr(x.b1)}: ${x.bq}. Models say ${x.pk.by.map(b=>`${b.n} ${r1(b.f)} ft`).join(', ')} at the peak.</p><table><tr><th>Time</th><th>Face</th><th>Period</th><th>Wind</th><th>Tide</th></tr>${wv.hours.filter(h=>h.t.startsWith(x.d)&&[6,9,12,15,18].includes(+h.t.slice(11,13))).map(h=>`<tr><td>${hr(+h.t.slice(11,13))}</td><td>${r1(h.face)} ft</td><td>${r0(h.T)} s</td><td>${ok(h.ws)?r0(h.ws)+' mph<br>'+comp(h.wd):'–'}</td><td>${ok(h.tide)?r1(h.tide)+' ft':'–'}</td></tr>`).join('')}</table></div></details>`).join('')}<p class="soft">Tide is modeled sea level, good for the rise and fall. Do not use it for navigation.</p></section>
+ <section><h2>Teach me this break</h2><p>${wv.log.length?`You have logged ${wv.log.length} session${wv.log.length>1?'s':''}. I now multiply my raw estimate by ${wv.tune.toFixed(2)}.`:'After you see the waves, tell me how tall the faces were. My estimate shifts toward what you see.'}</p><div class="form"><label>Face height you saw just now (ft)<input id="saw" type="number" inputmode="decimal" min="0.5" max="60" step="0.5"></label><button id="sawb">Log it</button></div><div id="logl">${wv.log.map((x,i)=>`<div class="soft">${esc(new Date(x.ts).toLocaleString([], {month:'short',day:'numeric',hour:'numeric'}))}: saw ${r1(x.saw)} ft, raw estimate ${r1(x.raw)} ft <button class="rm" data-i="${i}">Remove</button></div>`).join('')}</div>
+ ${buoyHTML(wv,s)}<p id="msg" role="status" class="soft"></p></section>
+ <section><h2>How a swell becomes a wave face</h2><p>Move the sliders. This runs the same math as the forecast, before your personal tuning.</p><div class="lab"><output id="lo"></output><p id="lt" style="margin:4px 0 14px"></p><label>Swell height: <span id="v1"></span><input id="s1" type="range" min="1" max="20" step="0.5" value="${Math.min(20,Math.max(1,r0(t.h*2)/2))}"></label><label>Period: <span id="v2"></span><input id="s2" type="range" min="5" max="22" step="1" value="${Math.min(22,Math.max(5,r0(t.T)))}"></label><label>Coming from: <span id="v3"></span><input id="s3" type="range" min="-100" max="100" step="5" value="${Math.max(-100,Math.min(100,r0(((t.dir+180)%360-180)/5)*5))}"></label></div>
+ <ul><li><b>Height</b> is measured in deep water, as the average of the tallest third of waves.</li><li><b>Models</b> report period in different ways. I scale the French and European averages up by 20% to match the American peak value.</li><li><b>Period</b> is the seconds between waves. Long-period swell reaches deeper, feels the bottom sooner, and piles up taller.</li><li><b>Direction</b> decides how much gets in. Hanalei faces north, with its best window around ${s.best0}° to ${s.best1}°.</li><li><b>Wind</b> grooms or ruins it. Offshore wind here blows from the south-southeast.</li><li><b>Tide</b> changes depth over the reef. Lower is steeper and shallower, higher is softer.</li></ul></section>`;return H}
+function buoyHTML(w,s){const b=w.by,l=`https://www.ndbc.noaa.gov/station_page.php?station=${s.buoy}`;
+ if(b?.auto){const c=b.ratio>1.07?'The ocean is running bigger than the models thought, so I raised the next day or so.':b.ratio<.93?'The ocean is running smaller than the models thought, so I lowered the next day or so.':'The models are on track, so I barely changed anything.',a=r0((Date.now()-b.ts)/6e4);
+  return`<h3 style="margin-top:18px">Live buoy check</h3><p class="fromto">${r1(b.h)} ft${ok(b.T)?` at ${r0(b.T)} seconds`:''}${ok(b.d)?` from ${r0(b.d)}°`:''}</p><p><a href="${l}">Buoy ${s.buoy}</a>, just outside the bay, ${a<90?a+' minutes':r1(a/60)+' hours'} ago.${ok(b.m)?` Models said ${r1(b.m)} ft for that hour. ${c}`:''}${ok(b.was)?` Six hours earlier it read ${r1(b.was)} ft, so the swell is ${b.h-b.was>.4?'building':b.h-b.was<-.4?'fading':'holding'}.`:''}</p>`}
+ return`<h3 style="margin-top:18px">Buoy check</h3><p>The automatic buoy reading is not available right now. <a href="${l}">Read buoy ${s.buoy}'s wave height</a> and enter it, and I will correct the next day or so.${b?` <b>Active now:</b> you entered ${r1(b.h)} ft and the models said ${r1(b.m)} ft.`:''}</p><div class="form"><label>Buoy wave height (ft)<input id="bh" type="number" inputmode="decimal" min="0.3" max="60" step="0.1"></label><button id="bb">Apply</button></div>`}
+function bindSea(c){const s=c.wv.s,id=c.p.id,now=c.wv.hours.find(h=>h.t==c.wv.nowI),say=t=>$('msg').textContent=t;
+ const L=()=>{const h=+$('s1').value,T=+$('s2').value,d=(+$('s3').value+360)%360,k=dirK(s,d),f=part(s,{h,t:T,d});$('v1').textContent=h+' ft';$('v2').textContent=T+' s';$('v3').textContent=`${d}° (${comp(d)})`;$('lo').textContent=r1(f)+' ft face';$('lt').textContent=`About ${r0(k*s.kr*100)}% of the swell height gets into the bay at that angle. The reef then turns ${r1(h*k*s.kr)} ft into ${r1(f)} ft.`};['s1','s2','s3'].forEach(i=>$(i).oninput=L);L();
+ const no=()=>demo?(say('Turn on live data first. I do not learn from sample data.'),1):!now?(say('I have no estimate for this hour to compare with.'),1):0;
+ $('sawb').onclick=()=>{const v=+$('saw').value;if(!(v>0&&v<=60))return say('Enter a face height between 0.5 and 60 ft.');if(no())return;store.set('log.'+id,[...c.wv.log,{ts:Date.now(),saw:v,raw:now.face/c.wv.tune}].slice(-60))?load():say('This browser would not save it.')};
+ if($('bb'))$('bb').onclick=()=>{const v=+$('bh').value;if(!(v>0&&v<=60))return say('Enter a height between 0.3 and 60 ft.');if(no())return;store.set('buoy.'+id,{ts:Date.now(),h:v,m:now.tot,ratio:Math.min(1.8,Math.max(.5,(v/now.tot)**.8))})?load():say('This browser would not save it.')};
+ document.querySelectorAll('.rm').forEach(b=>b.onclick=()=>{store.set('log.'+id,c.wv.log.filter((_,i)=>i!=b.dataset.i));load()})}
+
+/* ---------- pictures ---------- */
+let redraw=()=>{};const ro=new ResizeObserver(()=>redraw());ro.observe($('pic'));
+function ridge(c){redraw=()=>{const W=$('pic').clientWidth,Hh=250,T=c.ms[0].h.time,a=T.indexOf(c.today+'T00:00');if(!W||a<0)return;const adj=(m,i,sf)=>{const v=m.h['temperature_2m'+sf]?.[i],k=c.s[m.id];if(!ok(v))return null;const q=Math.min(1,Math.max(0,(Math.cos((+T[i].slice(11,13)-15)/12*Math.PI)+1)/2));return v+(k?k.bh*q+k.bl*(1-q):0)},ser=sf=>T.slice(a).map((_,j)=>mean(c.ms.map(m=>adj(m,a+j,sf)))),n=ser(''),o=ser('_previous_day1'),all=[...n,...o].filter(ok),lo=Math.min(...all),hi=Math.max(...all),N=n.length-1,x=i=>i/N*W,y=v=>200-(v-lo)/Math.max(8,hi-lo)*150,pt=s=>s.map((v,i)=>ok(v)?`${r1(x(i))},${r1(y(v))}`:null).filter(Boolean).join(' L');
+  let L='';c.days.forEach((d,k)=>{const s=n.slice(k*24,k*24+24).map(v=>ok(v)?v:-999),j=s.indexOf(Math.max(...s));if(s[j]<-900)return;const X=Math.min(W-20,Math.max(20,x(k*24+j)));L+=`<text x="${X}" y="${Math.min(y(s[j]),y(o[k*24+j]??s[j]))-10}" text-anchor="middle">${r0(d.n.hi)}°</text><text x="${x(k*24+12)}" y="238" text-anchor="middle">${dn(d.d)}</text>`});
+  $('pic').setAttribute('viewBox',`0 0 ${W} ${Hh}`);$('pic').innerHTML=`<path d="M0,${Hh} L${pt(n)} L${W},${Hh}Z" fill="#43202e"/><path d="M${pt(o)}" fill="none" stroke="#ffd9a0" stroke-width="2.5" stroke-dasharray="5 4"/>${L}`};redraw()}
+function wavePic(f){redraw=()=>{const W=$('pic').clientWidth;if(!W)return;const top=Math.max(f*1.3,9),k=190/top,b=215,h=Math.max(f,.4)*k,X=W*.34,q=(a,c)=>`${r1(X+a*h)},${r1(b-c*h)}`,mid=Math.min(W-70,X+h*.95+40),m=5.8*k;let g='';for(let i=3;i<=top;i+=top>24?6:3)g+=`<path d="M0,${b-i*k}H${W}" stroke="#fff3"/><text x="${W-10}" y="${b-i*k-4}" text-anchor="end">${i} ft</text>`;
+  $('pic').setAttribute('viewBox',`0 0 ${W} 250`);$('pic').innerHTML=`<circle cx="${W*.56}" cy="44" r="26" fill="#ffd23f"/>${g}<path d="M0,${r1(b-h*.35)} C${r1(X*.45)},${r1(b-h*.4)} ${q(-.6,1)} ${q(0,1)} C${q(.36,1)} ${q(.6,.86)} ${q(.62,.62)} C${q(.5,.79)} ${q(.24,.8)} ${q(.11,.62)} C${q(-.08,.34)} ${q(.25,.02)} ${q(.9,0)} L${W},${b} V250 H0Z" fill="#003a42"/><path d="M${q(-.25,.97)} C${q(-.1,1)} ${q(0,1)} ${q(0,1)} C${q(.36,1)} ${q(.6,.86)} ${q(.62,.62)}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><g transform="translate(${mid},${b}) scale(${m/100})" fill="#ffd23f"><circle cx="0" cy="-91" r="9"/><path d="M-11,-79H11L14,-42H8L7,0H1L0,-38L-1,0H-7L-8,-42H-14Z"/></g><text x="${mid}" y="240" text-anchor="middle">5 ft 10 person</text>`};redraw()}
+
+/* ---------- sample data, only used when the button is pressed ---------- */
+function demoSnap(wd){return{ts:Date.now()-22*36e5,days:wd.map((x,i)=>({d:x.d,h:x.h*(i==2?.72:.98),T:x.T-(i==2?2.5:0),dir:(x.dir+(i==2?35:2))%360,ws:x.ws+(i==4?7:0),wd:x.wd,pkt:x.pk.t,adj:x.adj})).map((x,i)=>({...x,face:part(P[1].sea,{h:x.h,t:x.T,d:x.dir})*(i==2?1:wd[i].face/(part(P[1].sea,{h:wd[i].h,t:wd[i].T,d:wd[i].dir})||1))}))}}
+function sample(u){const q=new URL(u),g=k=>q.searchParams.get(k);if(u.includes('/alerts'))return{features:[]};
+ const ut=u.includes('PVU')||+g('latitude')>30,off=ut?-25200:-36000,tr=(h,hw)=>{const d=(h-hw)/9;return Math.exp(-d*d)};
+ const temp=(h,hod,late,b)=>ut?34+9*Math.cos((hod-15)/12*Math.PI)-Math.max(0,Math.min(1,(h-58-late)/10))*11+b:75+4*Math.cos((hod-14)/12*Math.PI)+b;
+ if(u.includes('/observations')){const s=Date.parse(g('start'));return{features:[...Array(24)].map((_,i)=>({properties:{timestamp:new Date(s+i*36e5).toISOString(),temperature:{value:(temp(-50,i,0,-1+Math.sin(s/864e5)*1.5)-32)/1.8}}}))}}
+ const past=+(g('past_days')||0),n=(past+ +g('forecast_days'))*24,t0=Date.parse(new Date(Date.now()+off*1000).toISOString().slice(0,10))-past*864e5,mi=[...MODELS,...WMODELS].findIndex(m=>m[0]==g('models'))+1,H={time:[...Array(n)].map((_,i)=>new Date(t0+i*36e5).toISOString().slice(0,16))};
+ for(const v of g('hourly').split(',')){const old=v.includes('_previous'),k=v.replace('_previous_day1',''),late=(old?-8:0)+mi;H[v]=H.time.map((_,i)=>{const h=i-past*24,hod=i%24,s=tr(h,58+late)*(old?.75:1),b=mi-2.2+(old?.6*Math.sin(i/24):0);
+  switch(k){case'temperature_2m':return temp(h,hod,late,b);case'precipitation':return ut?(s>.25?s*.05:0):(Math.sin(i/5+mi)>.9?.03:0);case'snowfall':return ut&&s>.25?s*.4:0;case'pressure_msl':return 1022-16*s;case'cloud_cover':return Math.min(100,15+85*s);case'dew_point_2m':return ut?18+8*s:66;case'wind_speed_10m':return ut?5+12*s:4+5*Math.max(0,Math.sin((hod-8)/12*Math.PI));case'wind_direction_10m':return ut?(h<58+late?180:335):hod<9?170:65;
+  case'geopotential_height_500hPa':return 5660-110*tr(h,62);case'temperature_700hPa':return 26-12*Math.max(0,Math.min(1,(h-20)/20));case'temperature_800hPa':return 38;case'wind_speed_500hPa':return 50;case'relative_humidity_700hPa':return 28;
+  case'sea_level_height_msl':return .8+.9*Math.sin(i/12.4*2*Math.PI);case'swell_wave_height':return 3.4+3*tr(h/3,20)+mi*.05;case'swell_wave_period':case'swell_wave_peak_period':return 12+4*tr(h/3,18);case'swell_wave_direction':return 325;case'secondary_swell_wave_height':return 1.5;case'secondary_swell_wave_period':return 9;case'secondary_swell_wave_direction':return 20;case'wind_wave_height':return 1;case'wind_wave_period':case'wind_wave_peak_period':return 5;case'wind_wave_direction':return 60;case'wave_height':return 4.5;case'wave_period':return 10;case'wave_direction':return 330}return null})}
+ return{utc_offset_seconds:off,hourly:H}}
+$('t0').onclick=()=>{cur=0;load()};$('t1').onclick=()=>{cur=1;load()};$('re').onclick=()=>load();
+window.__t={sample,breakH,dirK,P};load();
+}
+</script></body></html>
