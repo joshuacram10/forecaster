@@ -72,15 +72,18 @@ async function J(u){if(demo)return sample(u);const c=new AbortController(),t=set
 const soft=p=>p.catch(()=>null);
 /* buoy.json is refreshed hourly by a GitHub Action; on github.io read it from the repository so it is always the newest copy */
 function buoyUrl(){const h=location.hostname,r=location.pathname.split('/')[1];return(h.endsWith('.github.io')&&r?`https://raw.githubusercontent.com/${h.split('.')[0]}/${r}/main/buoy.json`:'buoy.json')+'?v='+Math.floor(Date.now()/3e5)}
-async function autoBuoy(ms,off){if(demo)return null;const o=(await soft(J(buoyUrl())))?.obs?.filter(x=>ok(x.h)&&x.h>0);if(!o?.length)return null;
+let hub=null;const hubData=()=>demo?Promise.resolve(null):(hub??=soft(J(buoyUrl())));
+async function autoBuoy(s,base){const B=await hubData(),o=B?.obs?.filter(x=>ok(x.h)&&x.h>0);if(!o?.length)return null;
  const b=o.at(-1),ts=Date.parse(b.t);if(!(Date.now()-ts<4*36e5))return null;
- const t=new Date(Math.round((ts+off*1000)/36e5)*36e5).toISOString().slice(0,13)+':00',m=mean(ms.map(x=>x.h.wave_height[x.h.time.indexOf(t)]));
+ /* compare the buoy with the models at the buoy's own spot; a backup buoy farther away gets half the say */
+ const spot=base.replace(/latitude=[^&]+&longitude=[^&]+/,`latitude=${B.lat}&longitude=${B.lon}`)+'&past_days=1&hourly=wave_height',near=String(B.station)===s.buoy;
+ const m=mean(await Promise.all(WMODELS.map(async([k])=>{const d=await soft(J(spot+'&models='+k));if(!d?.hourly)return null;const t=new Date(Math.round((ts+d.utc_offset_seconds*1000)/36e5)*36e5).toISOString().slice(0,13)+':00';return d.hourly.wave_height[d.hourly.time.indexOf(t)]})));
  const q=o.reduce((a,x)=>Math.abs(Date.parse(x.t)-ts+6*36e5)<Math.abs(Date.parse(a.t)-ts+6*36e5)?x:a);
- return{auto:true,ts,h:b.h,T:b.T,d:b.d,was:Math.abs(Date.parse(q.t)-ts+6*36e5)<36e5?q.h:null,m,ratio:m>0?Math.min(1.8,Math.max(.5,(b.h/m)**.8)):1}}
+ return{auto:true,near,id:String(B.station),name:B.name,ts,h:b.h,T:b.T,d:b.d,was:Math.abs(Date.parse(q.t)-ts+6*36e5)<36e5?q.h:null,m,ratio:m>0?Math.min(1.8,Math.max(.5,(b.h/m)**(near?.8:.4))):1}}
 const U='&timezone=auto&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
 const prevUrl=(la,lo,m,v)=>`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=${v.flatMap(x=>[x,x+'_previous_day1'])}&models=${m}&past_days=7&forecast_days=7${U}`;
 const pull=async(la,lo,vars)=>(await Promise.all(MODELS.map(async([m,n])=>{const d=await soft(J(prevUrl(la,lo,m,vars)));return d?.hourly?.time?{id:m,name:n,h:d.hourly,off:d.utc_offset_seconds}:null}))).filter(Boolean);
-async function observed(p,off,today){const out={},key='obs.'+p.stn,keep=demo?{}:store.get(key,{});
+async function observed(p,off,today){const out={},key='obs.'+p.stn,hubbed=(await hubData())?.airports?.[p.stn]||{},keep=demo?{}:{...store.get(key,{}),...hubbed};if(Object.keys(hubbed).length>2)return Object.fromEntries(Object.entries(hubbed).filter(([d])=>d<today));
  await Promise.all([1,2,3,4,5,6].map(async n=>{const d=addD(today,-n);if(keep[d]){out[d]=keep[d];return}const s=new Date(Date.parse(d+'T00:00Z')-off*1000),e=new Date(s.getTime()+864e5);
   const z=x=>x.toISOString().slice(0,19)+'Z',j=await soft(J(`https://api.weather.gov/stations/${p.stn}/observations?start=${z(s)}&end=${z(e)}&limit=500`));
   const t=(j?.features||[]).map(f=>f.properties).filter(q=>ok(q.temperature?.value));
@@ -141,7 +144,7 @@ async function waves(p,wx){const s=p.sea,V=['wave_height','wave_period','wave_di
  const [tide,...r]=await Promise.all([soft(J(base+'&hourly=sea_level_height_msl')),...WMODELS.map(async([m,n])=>{const d=await soft(J(base+`&models=${m}&hourly=${V}`));return d?.hourly?.wave_height?.some(ok)?{id:m,name:n,h:d.hourly}:null})]);
  const ms=r.filter(Boolean);if(!ms.length)return null;const nowI=nowStr(wx[0].off);
  const log=demo?[]:store.get('log.'+p.id,[]),lr=log.map(x=>Math.log(x.saw/x.raw)).filter(ok),tune=lr.length?Math.min(2,Math.max(.5,Math.exp(mean(lr)*lr.length/(lr.length+3)))):1;
- const by=demo?null:(await autoBuoy(ms,wx[0].off))||store.get('buoy.'+p.id,null),age=by?(Date.now()-by.ts)/36e5:99,bk=age<12?by.ratio:1;
+ const by=demo?null:(await autoBuoy(s,base))||store.get('buoy.'+p.id,null),age=by?(Date.now()-by.ts)/36e5:99,bk=age<12?by.ratio:1;
  const W={};wx.forEach(m=>m.h.time.forEach((t,i)=>{const a=m.h.wind_speed_10m?.[i],b=m.h.wind_direction_10m?.[i];if(ok(a)&&ok(b))(W[t]??=[]).push([a,b])}));
  const ti={};tide?.hourly?.time.forEach((t,i)=>ti[t]=tide.hourly.sea_level_height_msl?.[i]);
  const hours=ms[0].h.time.map((t,i)=>{const c=ms.map(m=>{const j=m.h.time[i]==t?i:m.h.time.indexOf(t),cs=j<0?[]:comps(m.h,j,m.id.startsWith('ncep')?1:1.2);return cs.length?{n:m.name,cs,f:faceOf(s,cs),tot:m.h.wave_height[j]}:null}).filter(Boolean);if(!c.length)return null;
@@ -164,19 +167,20 @@ function wwhy(s,n,o){const R=[],F=(h,T,d)=>part(s,{h,t:T,d})*n.adj,a=F(o.h,o.T,o
 
 /* ---------- page ---------- */
 const nowStr=off=>new Date(Date.now()+off*1000).toISOString().slice(0,13)+':00';
-async function load(){const my=++token,p=P[cur];[0,1].forEach(i=>$('t'+i).setAttribute('aria-pressed',i==cur));document.body.className=p.sea?'sea':'';
+async function load(){hub=null;const my=++token,p=P[cur];[0,1].forEach(i=>$('t'+i).setAttribute('aria-pressed',i==cur));document.body.className=p.sea?'sea':'';
  $('head').textContent='Reading the models…';$('sub').textContent="Pulling the newest runs and yesterday's runs to compare.";$('pic').innerHTML='';$('main').innerHTML='';$('warn').innerHTML=demo?'<div class="warn"><div class="w">SAMPLE DATA. These numbers are made up to show how the app works. This is not a forecast. <button id="live">Try live data</button></div></div>':'';
  if(demo)$('live').onclick=()=>{demo=false;load()};
  try{let ms=await pull(p.lat,p.lon,VARS);if(!ms.length)throw Error('none');if(my!=token)return;
   const off=ms[0].off,today=nowStr(off).slice(0,10);
   const [sm,obs,up,al,wv]=await Promise.all([pull(p.slat,p.slon,['temperature_2m']),observed(p,off,today),
    soft(J(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&hourly=temperature_2m,geopotential_height_500hPa,temperature_700hPa,temperature_800hPa,wind_speed_500hPa,relative_humidity_700hPa&models=gfs_seamless&past_days=1&forecast_days=4${U}`)),
-   soft(J(`https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}`)),p.sea?waves(p,ms).catch(()=>null):null]);
+   null,p.sea?waves(p,ms).catch(()=>null):null]);
   if(my!=token)return;const {s,replay}=skill(sm,obs),days=[0,1,2,3,4,5,6].map(i=>addD(today,i)).map(d=>({d,n:blend(ms,s,d,''),o:blend(ms,s,d,'_previous_day1')})).filter(x=>x.n);
-  if(!days.length)throw Error('none');show({p,ms,days,s,replay,up,al,wv,today,off})
+  if(!days.length)throw Error('none');show({p,ms,days,s,replay,up,al,wv,today,off});
+  soft(J(`https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}`)).then(al=>{if(my==token)alerts(p,al)})
  }catch(e){if(my!=token)return;console.error(e);$('head').textContent='No live data right now';$('sub').textContent='I could not reach the weather service, so I will not guess.';$('main').innerHTML=`<section><p>If you opened this file inside a chat or file preview, live data is usually blocked there. It needs to run from a real web address, such as GitHub Pages. If it is already online, check your signal and press Refresh.</p><button id="smp">See it with sample data</button></section>`;$('smp').onclick=()=>{demo=true;load()}}}
-function show(c){const{p,days,wv,al}=c,t=days[0],label=(d,i)=>i==0?'Today':i==1?'Tomorrow':dn(d,'long');
- const A=(al?.features||[]).map(f=>f.properties.event);if(A.length)$('warn').innerHTML+=`<div class="warn"><div class="w">Official alert: ${esc([...new Set(A)].join(', '))}. <a href="https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}">Read it at weather.gov</a></div></div>`;
+function alerts(p,al){const u=`https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}`,A=(al?.features||[]).map(f=>f.properties.event);if(A.length||!al)$('warn').insertAdjacentHTML('beforeend',`<div class="warn"><div class="w">${al?'Official alert: '+esc([...new Set(A)].join(', ')):'I could not check for official alerts just now'}. <a href="${u}">${al?'Read it':'Check'} at weather.gov</a></div></div>`)}
+function show(c){const{p,days,wv}=c,t=days[0],label=(d,i)=>i==0?'Today':i==1?'Tomorrow':dn(d,'long');
  let H='';
  if(p.sea){const wd=wv?days.map(x=>wday(wv,x.d)).filter(Boolean):[];
   if(!wd.length){$('head').textContent='Wave data is down';$('sub').textContent='The wave models did not answer. The weather below is still live.';$('pic').innerHTML=''}
@@ -219,10 +223,10 @@ function waveHTML(c,wd,label){const{wv,p,days}=c,s=wv.s,t=wd[0],best=wd.filter(x
  ${buoyHTML(wv,s)}<p id="msg" role="status" class="soft"></p></section>
  <section><h2>How a swell becomes a wave face</h2><p>Move the sliders. This runs the same math as the forecast, before your personal tuning.</p><div class="lab"><output id="lo"></output><p id="lt" style="margin:4px 0 14px"></p><label>Swell height: <span id="v1"></span><input id="s1" type="range" min="1" max="20" step="0.5" value="${Math.min(20,Math.max(1,r0(t.h*2)/2))}"></label><label>Period: <span id="v2"></span><input id="s2" type="range" min="5" max="22" step="1" value="${Math.min(22,Math.max(5,r0(t.T)))}"></label><label>Coming from: <span id="v3"></span><input id="s3" type="range" min="-100" max="100" step="5" value="${Math.max(-100,Math.min(100,r0(((t.dir+180)%360-180)/5)*5))}"></label></div>
  <ul><li><b>Height</b> is measured in deep water, as the average of the tallest third of waves.</li><li><b>Models</b> report period in different ways. I scale the French and European averages up by 20% to match the American peak value.</li><li><b>Period</b> is the seconds between waves. Long-period swell reaches deeper, feels the bottom sooner, and piles up taller.</li><li><b>Direction</b> decides how much gets in. Hanalei faces north, with its best window around ${s.best0}° to ${s.best1}°.</li><li><b>Wind</b> grooms or ruins it. Offshore wind here blows from the south-southeast.</li><li><b>Tide</b> changes depth over the reef. Lower is steeper and shallower, higher is softer.</li></ul></section>`;return H}
-function buoyHTML(w,s){const b=w.by,l=`https://www.ndbc.noaa.gov/station_page.php?station=${s.buoy}`;
+function buoyHTML(w,s){const b=w.by,l=`https://www.ndbc.noaa.gov/station_page.php?station=${b?.auto?b.id:s.buoy}`;
  if(b?.auto){const c=b.ratio>1.07?'The ocean is running bigger than the models thought, so I raised the next day or so.':b.ratio<.93?'The ocean is running smaller than the models thought, so I lowered the next day or so.':'The models are on track, so I barely changed anything.',a=r0((Date.now()-b.ts)/6e4);
-  return`<h3 style="margin-top:18px">Live buoy check</h3><p class="fromto">${r1(b.h)} ft${ok(b.T)?` at ${r0(b.T)} seconds`:''}${ok(b.d)?` from ${r0(b.d)}°`:''}</p><p><a href="${l}">Buoy ${s.buoy}</a>, just outside the bay, ${a<90?a+' minutes':r1(a/60)+' hours'} ago.${ok(b.m)?` Models said ${r1(b.m)} ft for that hour. ${c}`:''}${ok(b.was)?` Six hours earlier it read ${r1(b.was)} ft, so the swell is ${b.h-b.was>.4?'building':b.h-b.was<-.4?'fading':'holding'}.`:''}</p>`}
- return`<h3 style="margin-top:18px">Buoy check</h3><p>The automatic buoy reading is not available right now. <a href="${l}">Read buoy ${s.buoy}'s wave height</a> and enter it, and I will correct the next day or so.${b?` <b>Active now:</b> you entered ${r1(b.h)} ft and the models said ${r1(b.m)} ft.`:''}</p><div class="form"><label>Buoy wave height (ft)<input id="bh" type="number" inputmode="decimal" min="0.3" max="60" step="0.1"></label><button id="bb">Apply</button></div>`}
+  return`<h3 style="margin-top:18px">Live buoy check</h3><p class="fromto">${r1(b.h)} ft${ok(b.T)?` at ${r0(b.T)} seconds`:''}${ok(b.d)?` from ${r0(b.d)}°`:''}</p><p><a href="${l}">Buoy ${esc(b.id)}</a>, ${b.near?'just outside the bay':esc(b.name)}, ${a<90?a+' minutes':r1(a/60)+' hours'} ago.${ok(b.m)?` Models said ${r1(b.m)} ft there at that hour. ${c}`:''}${ok(b.was)?` Six hours earlier it read ${r1(b.was)} ft, so the sea there is ${b.h-b.was>.4?'building':b.h-b.was<-.4?'fading':'holding'}.`:''}${b.near?'':' Hanalei\'s own buoy is not reporting, so this backup gets only half the say.'}</p>`}
+ return`<h3 style="margin-top:18px">Buoy check</h3><p>The automatic buoy reading is not available right now. <a href="${l}">Read buoy ${s.buoy}'s wave height</a> and enter it if it is reporting, and I will correct the next day or so.${b?` <b>Active now:</b> you entered ${r1(b.h)} ft and the models said ${r1(b.m)} ft.`:''}</p><div class="form"><label>Buoy wave height (ft)<input id="bh" type="number" inputmode="decimal" min="0.3" max="60" step="0.1"></label><button id="bb">Apply</button></div>`}
 function bindSea(c){const s=c.wv.s,id=c.p.id,now=c.wv.hours.find(h=>h.t==c.wv.nowI),say=t=>$('msg').textContent=t;
  const L=()=>{const h=+$('s1').value,T=+$('s2').value,d=(+$('s3').value+360)%360,k=dirK(s,d),f=part(s,{h,t:T,d});$('v1').textContent=h+' ft';$('v2').textContent=T+' s';$('v3').textContent=`${d}° (${comp(d)})`;$('lo').textContent=r1(f)+' ft face';$('lt').textContent=`About ${r0(k*s.kr*100)}% of the swell height gets into the bay at that angle. The reef then turns ${r1(h*k*s.kr)} ft into ${r1(f)} ft.`};['s1','s2','s3'].forEach(i=>$(i).oninput=L);L();
  const no=()=>demo?(say('Turn on live data first. I do not learn from sample data.'),1):!now?(say('I have no estimate for this hour to compare with.'),1):0;
