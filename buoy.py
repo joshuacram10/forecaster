@@ -2,7 +2,7 @@
   - the last 48 hours from the first working buoy in BUOYS (Hanalei first, then backups)
   - official daily highs and lows from each airport in AIRPORTS, for the scorecard
 Run by .github/workflows/buoy.yml. Uses only the Python standard library."""
-import json, os, sys, urllib.parse, urllib.request
+import json, os, re, sys, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -46,10 +46,20 @@ def best_buoy(now):
         print(sid, "has no fresh wave data")
     return {"station": None, "obs": []}
 
+def temp_c(p):
+    """Temperature in C. The tidy field is often blank, so fall back to the raw airport report."""
+    v = (p.get("temperature") or {}).get("value")
+    if v is not None: return v
+    raw = p.get("rawMessage") or ""
+    m = re.search(r" T([01])(\d{3})[01]\d{3}", raw)            # tenths of a degree, when sent
+    if m: return int(m[2]) / 10 * (-1 if m[1] == "1" else 1)
+    m = re.search(r" (M?)(\d\d)/(?:M?\d\d)? A\d{4}", raw)    # whole degrees
+    return int(m[2]) * (-1 if m[1] else 1) if m else None
+
 def day_range(features):
     """High and low in F, only if at least 18 different hours reported."""
-    t = [(f["properties"]["timestamp"][:13], f["properties"]["temperature"]["value"]) for f in features
-         if (f["properties"].get("temperature") or {}).get("value") is not None]
+    t = [(f["properties"]["timestamp"][:13], temp_c(f["properties"])) for f in features]
+    t = [x for x in t if x[1] is not None]
     if len({h for h, _ in t}) < 18: return None
     v = [c * 1.8 + 32 for _, c in t]
     return {"hi": round(max(v), 1), "lo": round(min(v), 1)}
